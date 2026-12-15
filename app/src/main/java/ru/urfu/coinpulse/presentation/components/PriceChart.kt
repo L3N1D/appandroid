@@ -19,15 +19,17 @@ import ru.urfu.coinpulse.core.designsystem.theme.Positive
 @Composable
 fun Sparkline(
     points: List<Double>,
+    minValue: Double?,
+    maxValue: Double?,
     positive: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    if (points.size < 2) return
+    if (points.size < 2 || minValue == null || maxValue == null) return
     val color = if (positive) Positive else Negative
+    val min = minValue
+    val max = maxValue
 
     Canvas(modifier = modifier) {
-        val min = points.minOrNull() ?: return@Canvas
-        val max = points.maxOrNull() ?: return@Canvas
         val range = (max - min).takeIf { it > 0.0 } ?: 1.0
         val inset = 1.5.dp.toPx()
         val height = (size.height - inset * 2).coerceAtLeast(1f)
@@ -55,15 +57,17 @@ fun Sparkline(
 @Composable
 fun PriceChart(
     points: List<Double>,
+    minValue: Double?,
+    maxValue: Double?,
     positive: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    if (points.size < 2) return
+    if (points.size < 2 || minValue == null || maxValue == null) return
     val color = if (positive) Positive else Negative
+    val min = minValue
+    val max = maxValue
 
     Canvas(modifier = modifier) {
-        val min = points.minOrNull() ?: return@Canvas
-        val max = points.maxOrNull() ?: return@Canvas
         val range = (max - min).takeIf { it > 0.0 } ?: 1.0
         val horizontalPadding = 4.dp.toPx()
         val verticalPadding = 10.dp.toPx()

@@ -24,10 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import ru.urfu.coinpulse.domain.model.Coin
-import ru.urfu.coinpulse.core.designsystem.format.asCompactCurrency
-import ru.urfu.coinpulse.core.designsystem.format.asPercent
-import ru.urfu.coinpulse.core.designsystem.format.asPrice
+import ru.urfu.coinpulse.presentation.model.CoinRowUiModel
 import ru.urfu.coinpulse.core.designsystem.theme.Divider
 import ru.urfu.coinpulse.core.designsystem.theme.Negative
 import ru.urfu.coinpulse.core.designsystem.theme.Positive
@@ -39,10 +36,9 @@ import ru.urfu.coinpulse.core.designsystem.theme.Warning
 
 @Composable
 fun CoinRow(
-    coin: Coin,
+    uiModel: CoinRowUiModel,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    isFavorite: Boolean = false,
     onFavoriteClick: (() -> Unit)? = null,
 ) {
     Card(
@@ -59,26 +55,26 @@ fun CoinRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "#${coin.rank}",
+                text = uiModel.rankText,
                 style = MaterialTheme.typography.labelMedium,
                 color = TextTertiary,
                 modifier = Modifier.width(28.dp),
             )
-            CoinLogo(coin = coin, size = 40.dp)
+            CoinLogo(logo = uiModel.logo, size = 40.dp)
             Spacer(Modifier.width(11.dp))
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
-                    text = coin.name,
+                    text = uiModel.name,
                     style = MaterialTheme.typography.titleMedium,
                     color = TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${coin.symbol} · ${coin.marketCap.asCompactCurrency()}",
+                    text = uiModel.subtitleText,
                     style = MaterialTheme.typography.labelMedium,
                     color = TextSecondary,
                     maxLines = 1,
@@ -86,8 +82,10 @@ fun CoinRow(
                 )
             }
             Sparkline(
-                points = coin.sparkline,
-                positive = coin.isPositive24h,
+                points = uiModel.sparkline,
+                minValue = uiModel.sparklineMin,
+                maxValue = uiModel.sparklineMax,
+                positive = uiModel.isPositive,
                 modifier = Modifier
                     .width(54.dp)
                     .size(width = 54.dp, height = 30.dp),
@@ -98,25 +96,25 @@ fun CoinRow(
                 verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                 Text(
-                    text = coin.price.asPrice(),
+                    text = uiModel.priceText,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = TextPrimary,
                     maxLines = 1,
                 )
                 Text(
-                    text = coin.change24h.asPercent(),
+                    text = uiModel.changeText,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (coin.isPositive24h) Positive else Negative,
+                    color = if (uiModel.isPositive) Positive else Negative,
                     maxLines = 1,
                 )
             }
             if (onFavoriteClick != null) {
                 IconButton(onClick = onFavoriteClick, modifier = Modifier.size(36.dp)) {
                     Icon(
-                        imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                        contentDescription = if (isFavorite) "Remove from watchlist" else "Add to watchlist",
-                        tint = if (isFavorite) Warning else TextTertiary,
+                        imageVector = if (uiModel.isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                        contentDescription = if (uiModel.isFavorite) "Remove from watchlist" else "Add to watchlist",
+                        tint = if (uiModel.isFavorite) Warning else TextTertiary,
                         modifier = Modifier.size(20.dp),
                     )
                 }

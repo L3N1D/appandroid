@@ -16,18 +16,18 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ru.urfu.coinpulse.CoinPulseApplication
 import ru.urfu.coinpulse.domain.model.ChartRange
-import ru.urfu.coinpulse.domain.model.Coin
 import ru.urfu.coinpulse.domain.model.CoinDetails
 import ru.urfu.coinpulse.domain.usecase.GetChartUseCase
 import ru.urfu.coinpulse.domain.usecase.GetCoinDetailsUseCase
 import ru.urfu.coinpulse.domain.usecase.ObserveFavoritesUseCase
 import ru.urfu.coinpulse.domain.usecase.ToggleFavoriteUseCase
+import ru.urfu.coinpulse.presentation.model.CoinDetailsUiModel
+import ru.urfu.coinpulse.presentation.model.toDetailsUiModel
 
 data class CoinDetailsUiState(
     val coinId: String = "",
-    val details: CoinDetails? = null,
+    val details: CoinDetailsUiModel? = null,
     val chartRange: ChartRange = ChartRange.WEEK,
-    val chartPoints: List<Double> = emptyList(),
     val isChartLoading: Boolean = false,
     val chartError: String? = null,
     val isFavorite: Boolean = false,
@@ -51,6 +51,8 @@ class CoinDetailsViewModel(
     val uiState: StateFlow<CoinDetailsUiState> = _uiState.asStateFlow()
 
     private var chartJob: Job? = null
+    private var loadedDetails: CoinDetails? = null
+    private var loadedChartPoints: List<Double> = emptyList()
 
     init {
         viewModelScope.launch {
@@ -68,12 +70,13 @@ class CoinDetailsViewModel(
                 val result = getCoinDetails(id = coinId, forceRefresh = forceRefresh)
                 result.fold(
                     onSuccess = { details ->
+                        loadedDetails = details
                         val range = _uiState.value.chartRange
                         val offlinePoints = sparklineFor(details, range)
-                        _uiState.update {
-                            it.copy(
-                                details = details,
-                                chartPoints = offlinePoints.orEmpty(),
+                        loadedChartPoints = offlinePoints.orEmpty()
+                        _uiState.update { current ->
+                            current.copy(
+                                details = details.toDetailsUiModel(range, loadedChartPoints),
                                 isChartLoading = offlinePoints == null,
                                 isLoading = false,
                             )
@@ -97,16 +100,26 @@ class CoinDetailsViewModel(
 
     fun onRangeSelected(range: ChartRange) {
         val state = _uiState.value
-        if (range == state.chartRange && (state.chartPoints.isNotEmpty() || state.isChartLoading)) return
+        if (range == state.chartRange && (loadedChartPoints.isNotEmpty() || state.isChartLoading)) return
 
         _uiState.update { it.copy(chartRange = range, chartError = null) }
-        val details = state.details
+        val details = loadedDetails
         val offlinePoints = details?.let { sparklineFor(it, range) }
         if (offlinePoints != null) {
-            _uiState.update {
-                it.copy(chartPoints = offlinePoints, isChartLoading = false, chartError = null)
+            loadedChartPoints = offlinePoints
+            _uiState.update { current ->
+                current.copy(
+                    details = details.toDetailsUiModel(range, offlinePoints),
+                    isChartLoading = false,
+                    chartError = null,
+                )
             }
             return
+        }
+        if (details != null) {
+            _uiState.update { current ->
+                current.copy(details = details.toDetailsUiModel(range, loadedChartPoints))
+            }
         }
         loadChart(range)
     }
@@ -123,15 +136,19 @@ class CoinDetailsViewModel(
                 val result = getChart(coinId, range)
                 result.fold(
                     onSuccess = { points ->
-                        _uiState.update { current ->
-                            if (current.chartRange == range) {
-                                current.copy(
-                                    chartPoints = points,
-                                    isChartLoading = false,
-                                    chartError = null,
-                                )
-                            } else {
-                                current
+                        if (_uiState.value.chartRange == range) {
+                            loadedChartPoints = points
+                            val details = loadedDetails
+                            _uiState.update { current ->
+                                if (current.chartRange == range) {
+                                    current.copy(
+                                        details = details?.toDetailsUiModel(range, points),
+                                        isChartLoading = false,
+                                        chartError = null,
+                                    )
+                                } else {
+                                    current
+                                }
                             }
                         }
                     },
@@ -164,7 +181,7 @@ class CoinDetailsViewModel(
     }
 
     fun onFavoriteClick() {
-        val coin: Coin = _uiState.value.details?.coin ?: return
+        val coin = loadedDetails?.coin ?: return
         viewModelScope.launch { toggleFavorite(coin) }
     }
 

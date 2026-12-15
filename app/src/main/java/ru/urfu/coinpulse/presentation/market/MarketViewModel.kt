@@ -24,13 +24,14 @@ import ru.urfu.coinpulse.domain.usecase.ObserveFavoritesUseCase
 import ru.urfu.coinpulse.domain.usecase.ObserveFiltersUseCase
 import ru.urfu.coinpulse.domain.usecase.ToggleFavoriteUseCase
 import ru.urfu.coinpulse.presentation.filters.FilterBadgeCache
+import ru.urfu.coinpulse.presentation.model.CoinRowUiModel
+import ru.urfu.coinpulse.presentation.model.toRowUiModel
 
 data class MarketUiState(
     val query: String = "",
     val sort: CoinSort = CoinSort.MARKET_CAP,
     val filters: CoinFilters = CoinFilters(),
-    val coins: List<Coin> = emptyList(),
-    val favoriteIds: Set<String> = emptySet(),
+    val coinRows: List<CoinRowUiModel> = emptyList(),
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val isLoadingMore: Boolean = false,
@@ -43,7 +44,8 @@ data class MarketUiState(
 
 /**
  * Presentation layer: the screen renders [MarketUiState] and forwards intents here.
- * All network work goes through use cases on a background dispatcher.
+ * All network work goes through use cases on a background dispatcher, and all
+ * display formatting happens here so the composables only render ready UI models.
  *
  * Persisted filters arrive as a Flow from DataStore. The shared [FilterBadgeCache]
  * is updated here and in FiltersViewModel; the cache itself is never persisted.
@@ -61,11 +63,20 @@ class MarketViewModel(
 
     private var reloadJob: Job? = null
     private var searchJob: Job? = null
+    private var favoriteIds: Set<String> = emptySet()
+    private var loadedCoins: List<Coin> = emptyList()
 
     init {
         viewModelScope.launch {
             observeFavorites().collect { favorites ->
-                _uiState.update { it.copy(favoriteIds = favorites.map(Coin::id).toSet()) }
+                favoriteIds = favorites.map(Coin::id).toSet()
+                _uiState.update { state ->
+                    state.copy(
+                        coinRows = state.coinRows.map { row ->
+                            row.copy(isFavorite = row.id in favoriteIds)
+                        },
+                    )
+                }
             }
         }
         viewModelScope.launch {
@@ -73,7 +84,7 @@ class MarketViewModel(
                 badgeCache.update(filters.isActive)
                 _uiState.update { it.copy(filters = filters) }
                 reload(
-                    showFullScreenLoader = _uiState.value.coins.isEmpty(),
+                    showFullScreenLoader = _uiState.value.coinRows.isEmpty(),
                     forceRefresh = false,
                 )
             }
@@ -107,7 +118,7 @@ class MarketViewModel(
 
     fun onRetry() {
         reload(
-            showFullScreenLoader = _uiState.value.coins.isEmpty(),
+            showFullScreenLoader = _uiState.value.coinRows.isEmpty(),
             forceRefresh = true,
         )
     }
@@ -117,8 +128,8 @@ class MarketViewModel(
         reloadJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
-                    isLoading = showFullScreenLoader && it.coins.isEmpty(),
-                    isRefreshing = !showFullScreenLoader && it.coins.isNotEmpty(),
+                    isLoading = showFullScreenLoader && it.coinRows.isEmpty(),
+                    isRefreshing = !showFullScreenLoader && it.coinRows.isNotEmpty(),
                     error = null,
                 )
             }
@@ -133,9 +144,12 @@ class MarketViewModel(
                 )
                 result.fold(
                     onSuccess = { pageResult ->
+                        loadedCoins = pageResult.items
                         _uiState.update {
                             it.copy(
-                                coins = pageResult.items,
+                                coinRows = pageResult.items.map { coin ->
+                                    coin.toRowUiModel(isFavorite = coin.id in favoriteIds)
+                                },
                                 page = 0,
                                 hasMore = pageResult.hasMore,
                                 total = pageResult.total,
@@ -177,9 +191,16 @@ class MarketViewModel(
                 )
                 result.fold(
                     onSuccess = { pageResult ->
+                        loadedCoins = (loadedCoins + pageResult.items).distinctBy { it.id }
                         _uiState.update { current ->
+                            val existingIds = current.coinRows.mapTo(HashSet()) { it.id }
+                            val appendedRows = pageResult.items
+                                .filterNot { it.id in existingIds }
+                                .map { coin ->
+                                    coin.toRowUiModel(isFavorite = coin.id in favoriteIds)
+                                }
                             current.copy(
-                                coins = (current.coins + pageResult.items).distinctBy { it.id },
+                                coinRows = current.coinRows + appendedRows,
                                 page = current.page + 1,
                                 hasMore = pageResult.hasMore,
                                 total = pageResult.total,
@@ -203,7 +224,7 @@ class MarketViewModel(
     }
 
     fun onFavoriteClick(coinId: String) {
-        val coin = _uiState.value.coins.firstOrNull { it.id == coinId } ?: return
+        val coin = loadedCoins.firstOrNull { it.id == coinId } ?: return
         viewModelScope.launch { toggleFavorite(coin) }
     }
 

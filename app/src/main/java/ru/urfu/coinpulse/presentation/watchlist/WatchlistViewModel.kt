@@ -10,13 +10,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import ru.urfu.coinpulse.CoinPulseApplication
+import ru.urfu.coinpulse.core.designsystem.format.asCompactCurrency
 import ru.urfu.coinpulse.domain.model.Coin
 import ru.urfu.coinpulse.domain.usecase.ObserveFavoritesUseCase
 import ru.urfu.coinpulse.domain.usecase.ToggleFavoriteUseCase
+import ru.urfu.coinpulse.presentation.model.CoinRowUiModel
+import ru.urfu.coinpulse.presentation.model.toRowUiModel
 
 data class WatchlistUiState(
-    val coins: List<Coin> = emptyList(),
-    val totalMarketCap: Long = 0,
+    val coinRows: List<CoinRowUiModel> = emptyList(),
+    val totalMarketCapText: String = "",
+    val trackedCountText: String = "",
     val isLoading: Boolean = true,
 )
 
@@ -28,12 +32,20 @@ class WatchlistViewModel(
     private val _uiState = MutableStateFlow(WatchlistUiState())
     val uiState: StateFlow<WatchlistUiState> = _uiState.asStateFlow()
 
+    private var favoriteCoins: List<Coin> = emptyList()
+
     init {
         viewModelScope.launch {
             observeFavorites().collect { favorites ->
+                favoriteCoins = favorites
                 _uiState.value = WatchlistUiState(
-                    coins = favorites,
-                    totalMarketCap = favorites.sumOf { coin -> coin.marketCap },
+                    coinRows = favorites.map { coin ->
+                        coin.toRowUiModel(isFavorite = true)
+                    },
+                    totalMarketCapText = favorites
+                        .sumOf { coin -> coin.marketCap }
+                        .asCompactCurrency(),
+                    trackedCountText = "${favorites.size} ${if (favorites.size == 1) "asset" else "assets"}",
                     isLoading = false,
                 )
             }
@@ -41,7 +53,7 @@ class WatchlistViewModel(
     }
 
     fun onRemoveFavorite(coinId: String) {
-        val coin = _uiState.value.coins.firstOrNull { it.id == coinId } ?: return
+        val coin = favoriteCoins.firstOrNull { it.id == coinId } ?: return
         viewModelScope.launch { toggleFavorite(coin) }
     }
 

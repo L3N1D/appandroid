@@ -75,6 +75,17 @@ Manifest модуля содержит `POST_NOTIFICATIONS`, `FileProvider` и
 | --- | --- |
 | ![Profile](docs/screenshots/p8_profile.png) | ![Edit profile](docs/screenshots/p8_edit.png) |
 
+## UI-модели и форматирование
+
+Подготовка данных для отображения вынесена из Composable-функций во ViewModel:
+
+- `MarketViewModel` и `WatchlistViewModel` отдают `CoinRowUiModel` — готовые строки
+  списка с отформатированными ценой, капитализацией и изменением (`presentation/model`).
+- `CoinDetailsViewModel` отдаёт `CoinDetailsUiModel`: все подписи, статистику,
+  проценты, ссылки, а также min/max графика и подписи к ним.
+- `CoinRow`, `CoinLogo`, `ChangeBadge`, `PriceChart` и экраны только отрисовывают
+  готовые поля ui-моделей.
+
 ## Проверка
 
 ```bash
@@ -83,8 +94,8 @@ Manifest модуля содержит `POST_NOTIFICATIONS`, `FileProvider` и
 ```
 
 - `BUILD SUCCESSFUL`.
-- **26 unit-тестов**, все проходят:
-  - `:app` — 19 тестов (CoinMappers, CoinRepositoryImpl, CoinFilters, FilterBadgeCache);
+- **30 unit-тестов**, все проходят:
+  - `:app` — 23 теста (CoinMappers, CoinRepositoryImpl, CoinFilters, FilterBadgeCache, CoinUiMapper);
   - `:feature:profile` — 7 тестов (ProfileValidator, UserProfile).
 - Проверено на эмуляторе **Android 17 (API 37)**:
   - приложение запускается и открывает Profile-экран из модуля;

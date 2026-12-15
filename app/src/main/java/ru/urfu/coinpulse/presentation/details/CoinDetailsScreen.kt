@@ -54,17 +54,14 @@ import androidx.constraintlayout.compose.Dimension
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ru.urfu.coinpulse.domain.model.ChartRange
-import ru.urfu.coinpulse.domain.model.CoinDetails
 import ru.urfu.coinpulse.presentation.components.ChangeBadge
 import ru.urfu.coinpulse.presentation.components.CoinLogo
 import ru.urfu.coinpulse.core.designsystem.components.ErrorState
 import ru.urfu.coinpulse.presentation.components.PriceChart
 import ru.urfu.coinpulse.core.designsystem.components.SkeletonList
 import ru.urfu.coinpulse.presentation.components.changeColor
-import ru.urfu.coinpulse.core.designsystem.format.asCompactCurrency
-import ru.urfu.coinpulse.core.designsystem.format.asCompactNumber
-import ru.urfu.coinpulse.core.designsystem.format.asPercent
-import ru.urfu.coinpulse.core.designsystem.format.asPrice
+import ru.urfu.coinpulse.presentation.model.CoinDetailsUiModel
+import ru.urfu.coinpulse.presentation.model.CoinLinkUiModel
 import ru.urfu.coinpulse.core.designsystem.theme.Divider
 import ru.urfu.coinpulse.core.designsystem.theme.Negative
 import ru.urfu.coinpulse.core.designsystem.theme.Primary
@@ -104,8 +101,8 @@ fun CoinDetailsScreen(
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         DetailsTopBar(
-            title = state.details?.coin?.name ?: "Coin details",
-            subtitle = state.details?.let { "${it.coin.symbol} · Rank #${it.coin.rank}" },
+            title = state.details?.title ?: "Coin details",
+            subtitle = state.details?.topBarSubtitle,
             isFavorite = state.isFavorite,
             onBack = onBack,
             onFavoriteClick = onFavoriteClick,
@@ -126,7 +123,6 @@ fun CoinDetailsScreen(
             state.details != null -> DetailsContent(
                 details = state.details,
                 chartRange = state.chartRange,
-                chartPoints = state.chartPoints,
                 isChartLoading = state.isChartLoading,
                 chartError = state.chartError,
                 onRangeSelected = onRangeSelected,
@@ -185,22 +181,13 @@ private fun DetailsTopBar(
 
 @Composable
 private fun DetailsContent(
-    details: CoinDetails,
+    details: CoinDetailsUiModel,
     chartRange: ChartRange,
-    chartPoints: List<Double>,
     isChartLoading: Boolean,
     chartError: String?,
     onRangeSelected: (ChartRange) -> Unit,
     onRetryChart: () -> Unit,
 ) {
-    val coin = details.coin
-    val rangeChange = when (chartRange) {
-        ChartRange.DAY -> coin.change24h
-        ChartRange.WEEK -> coin.change7d
-        ChartRange.MONTH -> details.change30d
-        ChartRange.YEAR -> details.change1y
-    }
-
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 30.dp),
@@ -219,24 +206,24 @@ private fun DetailsContent(
                         .padding(18.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        CoinLogo(coin = coin, size = 46.dp)
+                        CoinLogo(logo = details.logo, size = 46.dp)
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = coin.name,
+                                    text = details.name,
                                     style = MaterialTheme.typography.titleLarge,
                                     color = TextPrimary,
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    text = coin.symbol,
+                                    text = details.symbol,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = TextTertiary,
                                 )
                             }
                             Text(
-                                text = "${coin.marketCap.asCompactCurrency()} market cap",
+                                text = details.marketCapCaption,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = TextSecondary,
                             )
@@ -248,7 +235,7 @@ private fun DetailsContent(
                                 .padding(horizontal = 9.dp, vertical = 4.dp),
                         ) {
                             Text(
-                                text = "#${coin.rank}",
+                                text = details.rankText,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Primary,
                                 fontWeight = FontWeight.Bold,
@@ -258,22 +245,25 @@ private fun DetailsContent(
 
                     Spacer(Modifier.height(16.dp))
                     Text(
-                        text = coin.price.asPrice(),
+                        text = details.priceText,
                         style = MaterialTheme.typography.displaySmall,
                         color = TextPrimary,
                     )
                     Spacer(Modifier.height(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        ChangeBadge(percent = rangeChange)
+                        ChangeBadge(
+                            text = details.changeText,
+                            isPositive = details.changeIsPositive,
+                        )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "past ${chartRange.label}",
+                            text = details.rangePeriodText,
                             style = MaterialTheme.typography.labelMedium,
                             color = TextTertiary,
                         )
                         Spacer(Modifier.weight(1f))
                         Text(
-                            text = "H ${coin.high24h.asPrice()}",
+                            text = details.high24hText,
                             style = MaterialTheme.typography.labelMedium,
                             color = TextSecondary,
                         )
@@ -287,8 +277,10 @@ private fun DetailsContent(
                         contentAlignment = Alignment.Center,
                     ) {
                         PriceChart(
-                            points = chartPoints,
-                            positive = rangeChange >= 0,
+                            points = details.chart.points,
+                            minValue = details.chart.minValue,
+                            maxValue = details.chart.maxValue,
+                            positive = details.chart.isPositive,
                             modifier = Modifier.fillMaxSize(),
                         )
                         if (isChartLoading) {
@@ -302,13 +294,13 @@ private fun DetailsContent(
                     Spacer(Modifier.height(8.dp))
                     Row(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = chartPoints.minOrNull()?.asPrice().orEmpty(),
+                            text = details.chart.minPriceText,
                             style = MaterialTheme.typography.labelMedium,
                             color = TextTertiary,
                         )
                         Spacer(Modifier.weight(1f))
                         Text(
-                            text = chartPoints.maxOrNull()?.asPrice().orEmpty(),
+                            text = details.chart.maxPriceText,
                             style = MaterialTheme.typography.labelMedium,
                             color = TextTertiary,
                         )
@@ -345,10 +337,7 @@ private fun DetailsContent(
         }
 
         item(key = "stats") {
-            MarketStatsCard(
-                details = details,
-                rangeChange = rangeChange,
-            )
+            MarketStatsCard(details = details)
         }
 
         item(key = "about") {
@@ -356,7 +345,7 @@ private fun DetailsContent(
         }
 
         item(key = "links") {
-            LinksCard(details = details)
+            LinksCard(links = details.links)
         }
 
         item(key = "categories") {
@@ -415,10 +404,8 @@ private fun RangeSelector(
 
 @Composable
 private fun MarketStatsCard(
-    details: CoinDetails,
-    rangeChange: Double,
+    details: CoinDetailsUiModel,
 ) {
-    val coin = details.coin
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -441,9 +428,9 @@ private fun MarketStatsCard(
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = rangeChange.asPercent(),
+                    text = details.changeText,
                     style = MaterialTheme.typography.labelLarge,
-                    color = changeColor(rangeChange),
+                    color = changeColor(details.changeIsPositive),
                 )
             }
             Spacer(Modifier.height(14.dp))
@@ -462,8 +449,8 @@ private fun MarketStatsCard(
                 val cellHeight = 66.dp
 
                 StatCell(
-                    label = "Market cap",
-                    value = coin.marketCap.asCompactCurrency(),
+                    label = "MARKET CAP",
+                    value = details.marketCapText,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(cellHeight)
@@ -475,8 +462,8 @@ private fun MarketStatsCard(
                         },
                 )
                 StatCell(
-                    label = "Fully diluted",
-                    value = details.fullyDilutedValuation?.asCompactCurrency() ?: "—",
+                    label = "FULLY DILUTED",
+                    value = details.fullyDilutedText,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(cellHeight)
@@ -488,8 +475,8 @@ private fun MarketStatsCard(
                         },
                 )
                 StatCell(
-                    label = "24h volume",
-                    value = coin.volume24h.asCompactCurrency(),
+                    label = "24H VOLUME",
+                    value = details.volume24hText,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(cellHeight)
@@ -501,8 +488,8 @@ private fun MarketStatsCard(
                         },
                 )
                 StatCell(
-                    label = "Circulating",
-                    value = "${coin.circulatingSupply.asCompactNumber()} ${coin.symbol}",
+                    label = "CIRCULATING",
+                    value = details.circulatingText,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(cellHeight)
@@ -514,8 +501,8 @@ private fun MarketStatsCard(
                         },
                 )
                 StatCell(
-                    label = "All-time high",
-                    value = coin.ath.asPrice(),
+                    label = "ALL-TIME HIGH",
+                    value = details.athText,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(cellHeight)
@@ -527,8 +514,8 @@ private fun MarketStatsCard(
                         },
                 )
                 StatCell(
-                    label = "All-time low",
-                    value = coin.atl.asPrice(),
+                    label = "ALL-TIME LOW",
+                    value = details.atlText,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(cellHeight)
@@ -558,7 +545,7 @@ private fun StatCell(
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
-            text = label.uppercase(),
+            text = label,
             style = MaterialTheme.typography.labelMedium,
             color = TextTertiary,
             maxLines = 1,
@@ -575,7 +562,7 @@ private fun StatCell(
 }
 
 @Composable
-private fun AboutCoinCard(details: CoinDetails) {
+private fun AboutCoinCard(details: CoinDetailsUiModel) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -589,7 +576,7 @@ private fun AboutCoinCard(details: CoinDetails) {
                 .padding(18.dp),
         ) {
             Text(
-                text = "About ${details.coin.name}",
+                text = details.aboutTitle,
                 style = MaterialTheme.typography.titleLarge,
                 color = TextPrimary,
             )
@@ -617,13 +604,8 @@ private fun AboutCoinCard(details: CoinDetails) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LinksCard(details: CoinDetails) {
+private fun LinksCard(links: List<CoinLinkUiModel>) {
     val uriHandler = LocalUriHandler.current
-    val links = buildList {
-        add("Website" to details.homepage)
-        details.githubUrl?.let { add("GitHub" to it) }
-        details.subredditUrl?.let { add("Reddit" to it) }
-    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -646,17 +628,17 @@ private fun LinksCard(details: CoinDetails) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                links.forEach { (label, url) ->
+                links.forEach { link ->
                     OutlinedButton(
                         onClick = {
-                            runCatching { uriHandler.openUri(url) }
+                            runCatching { uriHandler.openUri(link.url) }
                         },
                         shape = RoundedCornerShape(50),
                         border = BorderStroke(1.dp, Divider),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     ) {
                         Text(
-                            text = label,
+                            text = link.label,
                             style = MaterialTheme.typography.labelLarge,
                             color = TextSecondary,
                         )
@@ -708,7 +690,7 @@ private fun CategoriesCard(categories: List<String>) {
 }
 
 @Composable
-private fun MetaCard(details: CoinDetails) {
+private fun MetaCard(details: CoinDetailsUiModel) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -728,13 +710,13 @@ private fun MetaCard(details: CoinDetails) {
             Spacer(Modifier.height(10.dp))
             MetaRow("Genesis date", details.genesisDate)
             MetaDivider()
-            MetaRow("Consensus / standard", details.hashingAlgorithm ?: "Fiat-backed")
+            MetaRow("Consensus / standard", details.hashingAlgorithmText)
             MetaDivider()
-            MetaRow("Total supply", details.totalSupply?.let { "${it.asCompactNumber()} ${details.coin.symbol}" } ?: "—")
+            MetaRow("Total supply", details.totalSupplyText)
             MetaDivider()
-            MetaRow("30d change", details.change30d.asPercent())
+            MetaRow("30d change", details.change30dText)
             MetaDivider()
-            MetaRow("1y change", details.change1y.asPercent())
+            MetaRow("1y change", details.change1yText)
             MetaDivider()
             MetaRow("Last updated", details.lastUpdated)
         }
