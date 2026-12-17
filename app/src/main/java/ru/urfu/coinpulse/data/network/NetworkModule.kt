@@ -19,8 +19,11 @@ import ru.urfu.coinpulse.data.remote.CoinGeckoApi
 /**
  * Creates the network stack once per process.
  *
- * The keyless CoinGecko API has a strict rate limit, so the client also uses an
- * HTTP cache. Chucker is only attached to debuggable builds.
+ * The keyless CoinGecko API has a strict rate limit, so the client uses an HTTP
+ * cache. Rate-limited responses (HTTP 429) are surfaced to the UI as
+ * [ru.urfu.coinpulse.domain.error.AppException.RateLimited] so the user can retry
+ * when ready instead of blocking an OkHttp thread with `Thread.sleep`.
+ * Chucker is only attached to debuggable builds.
  */
 class NetworkModule(context: Context) {
 
@@ -35,7 +38,6 @@ class NetworkModule(context: Context) {
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
             .addInterceptor(RequestHeadersInterceptor())
-            .addInterceptor(RateLimitRetryInterceptor())
             .addNetworkInterceptor(CacheControlInterceptor())
 
         if (isDebuggable) {
@@ -96,26 +98,4 @@ private class CacheControlInterceptor : Interceptor {
     }
 }
 
-/**
- * A single polite retry for HTTP 429. If the limit is still active the repository
- * surfaces [ru.urfu.coinpulse.domain.error.AppException.RateLimited].
- */
-private class RateLimitRetryInterceptor(
-    private val maxRetries: Int = 1,
-) : Interceptor {
-    override fun intercept(chain: Interceptor.Chain): Response {
-        var response = chain.proceed(chain.request())
-        var attempt = 0
-        while (response.code == 429 && attempt < maxRetries) {
-            val retryAfterSeconds = response.header("Retry-After")
-                ?.toLongOrNull()
-                ?.coerceIn(1, 10)
-                ?: 2L
-            response.close()
-            Thread.sleep(retryAfterSeconds * 1_000)
-            response = chain.proceed(chain.request())
-            attempt++
-        }
-        return response
-    }
-}
+

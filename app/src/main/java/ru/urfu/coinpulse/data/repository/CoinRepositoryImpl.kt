@@ -45,114 +45,109 @@ class CoinRepositoryImpl(
         page: Int,
         pageSize: Int,
         forceRefresh: Boolean,
-    ): Result<CoinPage> = withContext(ioDispatcher) {
-        try {
-            val snapshot = loadMarketSnapshot(forceRefresh)
-            syncFavorites(snapshot)
+    ): CoinPage = execute {
+        val snapshot = loadMarketSnapshot(forceRefresh)
+        syncFavorites(snapshot)
 
-            val normalizedQuery = query.trim()
-            val filtered = snapshot.filter { coin ->
-                filters.matches(coin) && (
-                    normalizedQuery.isEmpty() ||
-                        coin.name.contains(normalizedQuery, ignoreCase = true) ||
-                        coin.symbol.contains(normalizedQuery, ignoreCase = true) ||
-                        coin.id.contains(normalizedQuery, ignoreCase = true)
-                    )
-            }.sortedWith(sort.comparator())
+        val normalizedQuery = query.trim()
+        val filtered = snapshot.filter { coin ->
+            filters.matches(coin) && (
+                normalizedQuery.isEmpty() ||
+                    coin.name.contains(normalizedQuery, ignoreCase = true) ||
+                    coin.symbol.contains(normalizedQuery, ignoreCase = true) ||
+                    coin.id.contains(normalizedQuery, ignoreCase = true)
+                )
+        }.sortedWith(sort.comparator())
 
-            val from = (page * pageSize).coerceAtLeast(0)
-            val to = (from + pageSize).coerceAtMost(filtered.size)
-            val items = if (from >= filtered.size) emptyList() else filtered.subList(from, to)
+        val from = (page * pageSize).coerceAtLeast(0)
+        val to = (from + pageSize).coerceAtMost(filtered.size)
+        val items = if (from >= filtered.size) emptyList() else filtered.subList(from, to)
 
-            Result.success(
-                CoinPage(
-                    items = items.toList(),
-                    hasMore = to < filtered.size,
-                    total = filtered.size,
-                ),
-            )
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (throwable: Throwable) {
-            Result.failure(throwable.toAppException())
-        }
+        CoinPage(
+            items = items.toList(),
+            hasMore = to < filtered.size,
+            total = filtered.size,
+        )
     }
 
     override suspend fun getCoinDetails(
         id: String,
         forceRefresh: Boolean,
-    ): Result<CoinDetails> = withContext(ioDispatcher) {
-        try {
-            val cached = detailsCache.value[id]
-            if (!forceRefresh && cached != null && clock() - cached.timestamp < DETAILS_TTL_MS) {
-                return@withContext Result.success(cached.details)
-            }
-
-            val fallbackCoin = marketCache.value?.coins?.firstOrNull { it.id == id }
-            val response = api.getCoinDetails(
-                id = id,
-                localization = false,
-                tickers = false,
-                marketData = true,
-                communityData = false,
-                developerData = false,
-                sparkline = true,
-                cacheControl = if (forceRefresh) "no-cache" else null,
-            )
-            val details = response.toDomain(fallbackCoin)
-                ?: throw AppException.EmptyResponse()
-
-            detailsCache.value = detailsCache.value + (id to CachedDetails(details, clock()))
-            syncFavorites(listOf(details.coin))
-            Result.success(details)
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (throwable: Throwable) {
-            Result.failure(throwable.toAppException())
+    ): CoinDetails = execute {
+        val cached = detailsCache.value[id]
+        if (!forceRefresh && cached != null && clock() - cached.timestamp < DETAILS_TTL_MS) {
+            return@execute cached.details
         }
+
+        val fallbackCoin = marketCache.value?.coins?.firstOrNull { it.id == id }
+        val response = api.getCoinDetails(
+            id = id,
+            localization = false,
+            tickers = false,
+            marketData = true,
+            communityData = false,
+            developerData = false,
+            sparkline = true,
+            cacheControl = if (forceRefresh) "no-cache" else null,
+        )
+        val details = response.toDomain(fallbackCoin)
+            ?: throw AppException.EmptyResponse()
+
+        detailsCache.value = detailsCache.value + (id to CachedDetails(details, clock()))
+        syncFavorites(listOf(details.coin))
+        details
     }
 
     override suspend fun getChart(
         id: String,
         range: ChartRange,
-    ): Result<List<Double>> = withContext(ioDispatcher) {
-        try {
-            val detailsSparkline = detailsCache.value[id]?.details?.coin?.sparkline.orEmpty()
-            if (range == ChartRange.WEEK && detailsSparkline.isNotEmpty()) {
-                return@withContext Result.success(detailsSparkline)
-            }
-            if (range == ChartRange.DAY && detailsSparkline.size >= 24) {
-                return@withContext Result.success(detailsSparkline.takeLast(24))
-            }
-
-            val key = "$id:${range.days}"
-            val cached = chartCache.value[key]
-            if (cached != null && clock() - cached.timestamp < CHART_TTL_MS) {
-                return@withContext Result.success(cached.points)
-            }
-
-            val points = api.getMarketChart(
-                id = id,
-                vsCurrency = "usd",
-                days = range.days,
-                cacheControl = null,
-            ).toPricePoints()
-            if (points.isEmpty()) throw AppException.EmptyResponse()
-
-            chartCache.value = chartCache.value + (key to CachedChart(points, clock()))
-            Result.success(points)
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (throwable: Throwable) {
-            Result.failure(throwable.toAppException())
+    ): List<Double> = execute {
+        val detailsSparkline = detailsCache.value[id]?.details?.coin?.sparkline.orEmpty()
+        if (range == ChartRange.WEEK && detailsSparkline.isNotEmpty()) {
+            return@execute detailsSparkline
         }
+        if (range == ChartRange.DAY && detailsSparkline.size >= 24) {
+            return@execute detailsSparkline.takeLast(24)
+        }
+
+        val key = "$id:${range.days}"
+        val cached = chartCache.value[key]
+        if (cached != null && clock() - cached.timestamp < CHART_TTL_MS) {
+            return@execute cached.points
+        }
+
+        val points = api.getMarketChart(
+            id = id,
+            vsCurrency = "usd",
+            days = range.days,
+            cacheControl = null,
+        ).toPricePoints()
+        if (points.isEmpty()) throw AppException.EmptyResponse()
+
+        chartCache.value = chartCache.value + (key to CachedChart(points, clock()))
+        points
     }
 
-    override suspend fun toggleFavorite(coin: Coin) = withContext(ioDispatcher) {
+    override suspend fun toggleFavorite(coin: Coin) = execute {
         if (favoriteDao.exists(coin.id)) {
             favoriteDao.delete(coin.id)
         } else {
             favoriteDao.insert(coin.toFavoriteEntity())
+        }
+    }
+
+    /**
+     * Single place for dispatcher switching and error translation. Repository
+     * methods return domain data directly and throw [AppException]; ViewModels
+     * handle the failure through their reusable coroutine exception handler.
+     */
+    private suspend fun <T> execute(block: suspend () -> T): T = withContext(ioDispatcher) {
+        try {
+            block()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (throwable: Throwable) {
+            throw throwable.toAppException()
         }
     }
 

@@ -20,7 +20,7 @@ class GetCoinsUseCase(
         page: Int,
         pageSize: Int,
         forceRefresh: Boolean = false,
-    ): Result<CoinPage> = repository.getCoins(
+    ): CoinPage = repository.getCoins(
         query = query,
         sort = sort,
         filters = filters,
@@ -36,7 +36,7 @@ class GetCoinDetailsUseCase(
     suspend operator fun invoke(
         id: String,
         forceRefresh: Boolean = false,
-    ): Result<CoinDetails> = repository.getCoinDetails(id, forceRefresh)
+    ): CoinDetails = repository.getCoinDetails(id, forceRefresh)
 }
 
 class GetChartUseCase(
@@ -45,7 +45,7 @@ class GetChartUseCase(
     suspend operator fun invoke(
         id: String,
         range: ChartRange,
-    ): Result<List<Double>> = repository.getChart(id, range)
+    ): List<Double> = repository.getChart(id, range)
 }
 
 class ToggleFavoriteUseCase(

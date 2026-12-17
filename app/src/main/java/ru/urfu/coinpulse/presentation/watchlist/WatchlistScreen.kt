@@ -27,15 +27,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ru.urfu.coinpulse.presentation.components.CoinRow
-import ru.urfu.coinpulse.presentation.components.EmptyState
-import ru.urfu.coinpulse.presentation.components.SkeletonList
-import ru.urfu.coinpulse.presentation.format.asCompactCurrency
-import ru.urfu.coinpulse.presentation.theme.Divider
-import ru.urfu.coinpulse.presentation.theme.Primary
-import ru.urfu.coinpulse.presentation.theme.Surface
-import ru.urfu.coinpulse.presentation.theme.TextPrimary
-import ru.urfu.coinpulse.presentation.theme.TextSecondary
-import ru.urfu.coinpulse.presentation.theme.TextTertiary
+import ru.urfu.coinpulse.core.designsystem.components.EmptyState
+import ru.urfu.coinpulse.core.designsystem.components.SkeletonList
+import ru.urfu.coinpulse.core.designsystem.theme.Divider
+import ru.urfu.coinpulse.core.designsystem.theme.Primary
+import ru.urfu.coinpulse.core.designsystem.theme.Surface
+import ru.urfu.coinpulse.core.designsystem.theme.TextPrimary
+import ru.urfu.coinpulse.core.designsystem.theme.TextSecondary
+import ru.urfu.coinpulse.core.designsystem.theme.TextTertiary
 
 @Composable
 fun WatchlistRoute(
@@ -83,7 +82,7 @@ fun WatchlistScreen(
                 count = 3,
             )
 
-            state.coins.isEmpty() -> EmptyState(
+            state.coinRows.isEmpty() -> EmptyState(
                 title = "Your watchlist is empty",
                 message = "Open any coin and tap the heart to pin it here. Your selection is shared across all screens.",
                 icon = Icons.Filled.Favorite,
@@ -94,8 +93,8 @@ fun WatchlistScreen(
 
             else -> {
                 WatchlistSummary(
-                    count = state.coins.size,
-                    totalMarketCap = state.totalMarketCap,
+                    totalMarketCapText = state.totalMarketCapText,
+                    trackedCountText = state.trackedCountText,
                     modifier = Modifier.padding(horizontal = 20.dp),
                 )
                 Spacer(Modifier.padding(top = 12.dp))
@@ -105,14 +104,13 @@ fun WatchlistScreen(
                     verticalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
                     items(
-                        items = state.coins,
-                        key = { coin -> coin.id },
-                    ) { coin ->
+                        items = state.coinRows,
+                        key = { row -> row.id },
+                    ) { row ->
                         CoinRow(
-                            coin = coin,
-                            onClick = { onCoinClick(coin.id) },
-                            isFavorite = true,
-                            onFavoriteClick = { onRemoveFavorite(coin.id) },
+                            uiModel = row,
+                            onClick = { onCoinClick(row.id) },
+                            onFavoriteClick = { onRemoveFavorite(row.id) },
                         )
                     }
                 }
@@ -123,8 +121,8 @@ fun WatchlistScreen(
 
 @Composable
 private fun WatchlistSummary(
-    count: Int,
-    totalMarketCap: Long,
+    totalMarketCapText: String,
+    trackedCountText: String,
     modifier: Modifier = Modifier,
 ) {
     Card(
@@ -146,7 +144,7 @@ private fun WatchlistSummary(
                     color = TextTertiary,
                 )
                 Text(
-                    text = totalMarketCap.asCompactCurrency(),
+                    text = totalMarketCapText,
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = TextPrimary,
@@ -159,7 +157,7 @@ private fun WatchlistSummary(
                     color = TextTertiary,
                 )
                 Text(
-                    text = "$count ${if (count == 1) "asset" else "assets"}",
+                    text = trackedCountText,
                     style = MaterialTheme.typography.titleMedium,
                     color = Primary,
                 )

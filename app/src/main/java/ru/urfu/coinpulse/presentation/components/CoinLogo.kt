@@ -22,33 +22,32 @@ import coil.compose.AsyncImagePainter
 import coil.compose.SubcomposeAsyncImage
 import coil.compose.SubcomposeAsyncImageContent
 import coil.request.ImageRequest
-import ru.urfu.coinpulse.domain.model.Coin
-import ru.urfu.coinpulse.presentation.format.initials
-import ru.urfu.coinpulse.presentation.theme.CoinPalette
-import ru.urfu.coinpulse.presentation.theme.SurfaceElevated
-import ru.urfu.coinpulse.presentation.theme.TextPrimary
+import ru.urfu.coinpulse.core.designsystem.theme.CoinPalette
+import ru.urfu.coinpulse.core.designsystem.theme.SurfaceElevated
+import ru.urfu.coinpulse.core.designsystem.theme.TextPrimary
+import ru.urfu.coinpulse.presentation.model.CoinLogoUiModel
 
 @Composable
 fun CoinLogo(
-    coin: Coin,
+    logo: CoinLogoUiModel,
     modifier: Modifier = Modifier,
     size: Dp = 42.dp,
 ) {
     val context = LocalContext.current
-    val request = remember(coin.imageUrl) {
+    val request = remember(logo.imageUrl) {
         ImageRequest.Builder(context)
-            .data(coin.imageUrl)
+            .data(logo.imageUrl)
             .crossfade(true)
             .build()
     }
-    val palette = remember(coin.id) {
-        val start = coin.id.hashCode().let { if (it < 0) -it else it } % CoinPalette.size
+    val palette = remember(logo.paletteSeed) {
+        val start = logo.paletteSeed % CoinPalette.size
         CoinPalette[start] to CoinPalette[(start + 3) % CoinPalette.size]
     }
 
     SubcomposeAsyncImage(
         model = request,
-        contentDescription = "${coin.name} logo",
+        contentDescription = logo.contentDescription,
         contentScale = ContentScale.Crop,
         modifier = modifier
             .size(size)
@@ -58,7 +57,7 @@ fun CoinLogo(
         when (painter.state) {
             is AsyncImagePainter.State.Success -> SubcomposeAsyncImageContent()
             else -> FallbackLogo(
-                text = coin.name.initials(),
+                text = logo.fallbackText,
                 colors = palette,
                 size = size,
             )

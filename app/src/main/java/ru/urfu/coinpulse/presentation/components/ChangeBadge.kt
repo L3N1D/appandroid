@@ -18,17 +18,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import ru.urfu.coinpulse.presentation.format.asPercent
-import ru.urfu.coinpulse.presentation.theme.Negative
-import ru.urfu.coinpulse.presentation.theme.Positive
+import ru.urfu.coinpulse.core.designsystem.theme.Negative
+import ru.urfu.coinpulse.core.designsystem.theme.Positive
 
 @Composable
 fun ChangeBadge(
-    percent: Double,
+    text: String,
+    isPositive: Boolean,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
 ) {
-    val color = changeColor(percent)
+    val color = changeColor(isPositive)
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(50))
@@ -46,14 +46,14 @@ fun ChangeBadge(
             tint = color,
             modifier = Modifier
                 .size(if (compact) 14.dp else 18.dp)
-                .rotate(if (percent >= 0) 180f else 0f),
+                .rotate(if (isPositive) 180f else 0f),
         )
         Text(
-            text = percent.asPercent(),
+            text = text,
             color = color,
             style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
         )
     }
 }
 
-fun changeColor(percent: Double): Color = if (percent >= 0) Positive else Negative
+fun changeColor(isPositive: Boolean): Color = if (isPositive) Positive else Negative

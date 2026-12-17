@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,14 +22,16 @@ import ru.urfu.coinpulse.domain.usecase.GetCoinsUseCase
 import ru.urfu.coinpulse.domain.usecase.ObserveFavoritesUseCase
 import ru.urfu.coinpulse.domain.usecase.ObserveFiltersUseCase
 import ru.urfu.coinpulse.domain.usecase.ToggleFavoriteUseCase
+import ru.urfu.coinpulse.presentation.common.launchRequest
 import ru.urfu.coinpulse.presentation.filters.FilterBadgeCache
+import ru.urfu.coinpulse.presentation.model.CoinRowUiModel
+import ru.urfu.coinpulse.presentation.model.toRowUiModel
 
 data class MarketUiState(
     val query: String = "",
     val sort: CoinSort = CoinSort.MARKET_CAP,
     val filters: CoinFilters = CoinFilters(),
-    val coins: List<Coin> = emptyList(),
-    val favoriteIds: Set<String> = emptySet(),
+    val coinRows: List<CoinRowUiModel> = emptyList(),
     val isLoading: Boolean = true,
     val isRefreshing: Boolean = false,
     val isLoadingMore: Boolean = false,
@@ -43,7 +44,8 @@ data class MarketUiState(
 
 /**
  * Presentation layer: the screen renders [MarketUiState] and forwards intents here.
- * All network work goes through use cases on a background dispatcher.
+ * All network work goes through use cases on a background dispatcher, and all
+ * display formatting happens here so the composables only render ready UI models.
  *
  * Persisted filters arrive as a Flow from DataStore. The shared [FilterBadgeCache]
  * is updated here and in FiltersViewModel; the cache itself is never persisted.
@@ -61,11 +63,20 @@ class MarketViewModel(
 
     private var reloadJob: Job? = null
     private var searchJob: Job? = null
+    private var favoriteIds: Set<String> = emptySet()
+    private var loadedCoins: List<Coin> = emptyList()
 
     init {
         viewModelScope.launch {
             observeFavorites().collect { favorites ->
-                _uiState.update { it.copy(favoriteIds = favorites.map(Coin::id).toSet()) }
+                favoriteIds = favorites.map(Coin::id).toSet()
+                _uiState.update { state ->
+                    state.copy(
+                        coinRows = state.coinRows.map { row ->
+                            row.copy(isFavorite = row.id in favoriteIds)
+                        },
+                    )
+                }
             }
         }
         viewModelScope.launch {
@@ -73,7 +84,7 @@ class MarketViewModel(
                 badgeCache.update(filters.isActive)
                 _uiState.update { it.copy(filters = filters) }
                 reload(
-                    showFullScreenLoader = _uiState.value.coins.isEmpty(),
+                    showFullScreenLoader = _uiState.value.coinRows.isEmpty(),
                     forceRefresh = false,
                 )
             }
@@ -107,55 +118,51 @@ class MarketViewModel(
 
     fun onRetry() {
         reload(
-            showFullScreenLoader = _uiState.value.coins.isEmpty(),
+            showFullScreenLoader = _uiState.value.coinRows.isEmpty(),
             forceRefresh = true,
         )
     }
 
     private fun reload(showFullScreenLoader: Boolean, forceRefresh: Boolean) {
         reloadJob?.cancel()
-        reloadJob = viewModelScope.launch {
+        reloadJob = launchRequest(
+            onError = { error ->
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        isRefreshing = false,
+                        error = error.message ?: "Could not load the market",
+                    )
+                }
+            },
+        ) {
             _uiState.update {
                 it.copy(
-                    isLoading = showFullScreenLoader && it.coins.isEmpty(),
-                    isRefreshing = !showFullScreenLoader && it.coins.isNotEmpty(),
+                    isLoading = showFullScreenLoader && it.coinRows.isEmpty(),
+                    isRefreshing = !showFullScreenLoader && it.coinRows.isNotEmpty(),
                     error = null,
                 )
             }
-            try {
-                val result = getCoins(
-                    query = _uiState.value.query,
-                    sort = _uiState.value.sort,
-                    filters = _uiState.value.filters,
+            val pageResult = getCoins(
+                query = _uiState.value.query,
+                sort = _uiState.value.sort,
+                filters = _uiState.value.filters,
+                page = 0,
+                pageSize = DEFAULT_PAGE_SIZE,
+                forceRefresh = forceRefresh,
+            )
+            loadedCoins = pageResult.items
+            _uiState.update {
+                it.copy(
+                    coinRows = pageResult.items.map { coin ->
+                        coin.toRowUiModel(isFavorite = coin.id in favoriteIds)
+                    },
                     page = 0,
-                    pageSize = DEFAULT_PAGE_SIZE,
-                    forceRefresh = forceRefresh,
+                    hasMore = pageResult.hasMore,
+                    total = pageResult.total,
+                    isLoading = false,
+                    isRefreshing = false,
                 )
-                result.fold(
-                    onSuccess = { pageResult ->
-                        _uiState.update {
-                            it.copy(
-                                coins = pageResult.items,
-                                page = 0,
-                                hasMore = pageResult.hasMore,
-                                total = pageResult.total,
-                                isLoading = false,
-                                isRefreshing = false,
-                            )
-                        }
-                    },
-                    onFailure = { throwable ->
-                        _uiState.update {
-                            it.copy(
-                                isLoading = false,
-                                isRefreshing = false,
-                                error = throwable.message ?: "Could not load the market",
-                            )
-                        }
-                    },
-                )
-            } catch (cancellation: CancellationException) {
-                throw cancellation
             }
         }
     }
@@ -165,46 +172,54 @@ class MarketViewModel(
         if (state.isLoading || state.isLoadingMore || state.isRefreshing || !state.hasMore) return
 
         _uiState.update { it.copy(isLoadingMore = true) }
-        viewModelScope.launch {
-            try {
-                val result = getCoins(
-                    query = state.query,
-                    sort = state.sort,
-                    filters = state.filters,
-                    page = state.page + 1,
-                    pageSize = DEFAULT_PAGE_SIZE,
-                    forceRefresh = false,
+        launchRequest(
+            onError = { error ->
+                _uiState.update {
+                    it.copy(
+                        isLoadingMore = false,
+                        error = error.message ?: "Could not load more coins",
+                    )
+                }
+            },
+        ) {
+            val pageResult = getCoins(
+                query = state.query,
+                sort = state.sort,
+                filters = state.filters,
+                page = state.page + 1,
+                pageSize = DEFAULT_PAGE_SIZE,
+                forceRefresh = false,
+            )
+            loadedCoins = (loadedCoins + pageResult.items).distinctBy { it.id }
+            _uiState.update { current ->
+                val existingIds = current.coinRows.mapTo(HashSet()) { it.id }
+                val appendedRows = pageResult.items
+                    .filterNot { it.id in existingIds }
+                    .map { coin ->
+                        coin.toRowUiModel(isFavorite = coin.id in favoriteIds)
+                    }
+                current.copy(
+                    coinRows = current.coinRows + appendedRows,
+                    page = current.page + 1,
+                    hasMore = pageResult.hasMore,
+                    total = pageResult.total,
+                    isLoadingMore = false,
                 )
-                result.fold(
-                    onSuccess = { pageResult ->
-                        _uiState.update { current ->
-                            current.copy(
-                                coins = (current.coins + pageResult.items).distinctBy { it.id },
-                                page = current.page + 1,
-                                hasMore = pageResult.hasMore,
-                                total = pageResult.total,
-                                isLoadingMore = false,
-                            )
-                        }
-                    },
-                    onFailure = { throwable ->
-                        _uiState.update {
-                            it.copy(
-                                isLoadingMore = false,
-                                error = throwable.message ?: "Could not load more coins",
-                            )
-                        }
-                    },
-                )
-            } catch (cancellation: CancellationException) {
-                throw cancellation
             }
         }
     }
 
     fun onFavoriteClick(coinId: String) {
-        val coin = _uiState.value.coins.firstOrNull { it.id == coinId } ?: return
-        viewModelScope.launch { toggleFavorite(coin) }
+        val coin = loadedCoins.firstOrNull { it.id == coinId } ?: return
+        launchRequest(
+            onError = { error ->
+                _uiState.update {
+                    it.copy(error = error.message ?: "Could not update favorite")
+                }
+            },
+        ) {
+            toggleFavorite(coin)
+        }
     }
 
     companion object {

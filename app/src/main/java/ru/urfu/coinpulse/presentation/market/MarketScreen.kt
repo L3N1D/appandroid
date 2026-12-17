@@ -60,21 +60,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import ru.urfu.coinpulse.domain.model.Coin
 import ru.urfu.coinpulse.domain.model.CoinSort
 import ru.urfu.coinpulse.presentation.components.CoinRow
-import ru.urfu.coinpulse.presentation.components.EmptyState
-import ru.urfu.coinpulse.presentation.components.ErrorState
-import ru.urfu.coinpulse.presentation.components.InlineLoader
-import ru.urfu.coinpulse.presentation.components.SkeletonList
-import ru.urfu.coinpulse.presentation.theme.Divider
-import ru.urfu.coinpulse.presentation.theme.Negative
-import ru.urfu.coinpulse.presentation.theme.Primary
-import ru.urfu.coinpulse.presentation.theme.PrimaryMuted
-import ru.urfu.coinpulse.presentation.theme.Surface
-import ru.urfu.coinpulse.presentation.theme.TextPrimary
-import ru.urfu.coinpulse.presentation.theme.TextSecondary
-import ru.urfu.coinpulse.presentation.theme.TextTertiary
+import ru.urfu.coinpulse.presentation.model.CoinRowUiModel
+import ru.urfu.coinpulse.core.designsystem.components.EmptyState
+import ru.urfu.coinpulse.core.designsystem.components.ErrorState
+import ru.urfu.coinpulse.core.designsystem.components.InlineLoader
+import ru.urfu.coinpulse.core.designsystem.components.SkeletonList
+import ru.urfu.coinpulse.core.designsystem.theme.Divider
+import ru.urfu.coinpulse.core.designsystem.theme.Negative
+import ru.urfu.coinpulse.core.designsystem.theme.Primary
+import ru.urfu.coinpulse.core.designsystem.theme.PrimaryMuted
+import ru.urfu.coinpulse.core.designsystem.theme.Surface
+import ru.urfu.coinpulse.core.designsystem.theme.TextPrimary
+import ru.urfu.coinpulse.core.designsystem.theme.TextSecondary
+import ru.urfu.coinpulse.core.designsystem.theme.TextTertiary
 
 @Composable
 fun MarketRoute(
@@ -127,12 +127,12 @@ fun MarketScreen(
         )
         ResultsCaption(
             query = state.query,
-            loaded = state.coins.size,
+            loaded = state.coinRows.size,
             total = state.total,
             sort = state.sort,
         )
 
-        state.error?.takeIf { state.coins.isNotEmpty() }?.let { message ->
+        state.error?.takeIf { state.coinRows.isNotEmpty() }?.let { message ->
             ErrorBanner(
                 message = message,
                 onRetry = onRetry,
@@ -145,12 +145,12 @@ fun MarketScreen(
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 )
 
-                state.error != null && state.coins.isEmpty() -> ErrorState(
+                state.error != null && state.coinRows.isEmpty() -> ErrorState(
                     message = state.error ?: "Could not load the market",
                     onRetry = onRetry,
                 )
 
-                state.coins.isEmpty() -> EmptyState(
+                state.coinRows.isEmpty() -> EmptyState(
                     title = if (state.filters.isActive) "No coins match filters" else "No coins found",
                     message = when {
                         state.filters.isActive ->
@@ -172,8 +172,7 @@ fun MarketScreen(
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     CoinList(
-                        coins = state.coins,
-                        favoriteIds = state.favoriteIds,
+                        rows = state.coinRows,
                         hasMore = state.hasMore,
                         total = state.total,
                         isLoadingMore = state.isLoadingMore,
@@ -410,8 +409,7 @@ private fun ResultsCaption(
 
 @Composable
 private fun CoinList(
-    coins: List<Coin>,
-    favoriteIds: Set<String>,
+    rows: List<CoinRowUiModel>,
     hasMore: Boolean,
     total: Int,
     isLoadingMore: Boolean,
@@ -430,7 +428,7 @@ private fun CoinList(
         }
     }
 
-    LaunchedEffect(shouldLoadMore, hasMore, coins.size) {
+    LaunchedEffect(shouldLoadMore, hasMore, rows.size) {
         if (shouldLoadMore && hasMore) {
             onLoadMore()
         }
@@ -443,14 +441,13 @@ private fun CoinList(
         verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
         items(
-            items = coins,
-            key = { coin -> coin.id },
-        ) { coin ->
+            items = rows,
+            key = { row -> row.id },
+        ) { row ->
             CoinRow(
-                coin = coin,
-                onClick = { onCoinClick(coin.id) },
-                isFavorite = coin.id in favoriteIds,
-                onFavoriteClick = { onFavoriteClick(coin.id) },
+                uiModel = row,
+                onClick = { onCoinClick(row.id) },
+                onFavoriteClick = { onFavoriteClick(row.id) },
             )
         }
 
@@ -458,7 +455,7 @@ private fun CoinList(
             item(key = "loading-more") {
                 InlineLoader()
             }
-        } else if (!hasMore && total > 10 && coins.isNotEmpty()) {
+        } else if (!hasMore && total > 10 && rows.isNotEmpty()) {
             item(key = "end-of-list") {
                 Text(
                     text = "You have reached the end of the live feed",
