@@ -32,34 +32,33 @@ class AvatarRepositoryImpl(
         return CameraTarget(uri = uri.toString(), filePath = file.absolutePath)
     }
 
-    override suspend fun importFromGallery(uri: String): Result<String> = withContext(ioDispatcher) {
+    override suspend fun importFromGallery(uri: String): String = execute {
+        val source = Uri.parse(uri)
+        val mimeType = context.contentResolver.getType(source)
+        val directory = File(context.filesDir, "avatars").apply { mkdirs() }
+        val file = File(
+            directory,
+            "avatar_gallery_${System.currentTimeMillis()}.${extensionForMime(mimeType)}",
+        )
+        val input = context.contentResolver.openInputStream(source)
+            ?: throw AppException.Unknown(IOException("Cannot open selected image"))
+        input.use { sourceStream ->
+            file.outputStream().use { output -> sourceStream.copyTo(output) }
+        }
+        val contentUri = FileProvider.getUriForFile(context, authority, file)
+        contentUri.toString()
+    }
+
+    private suspend fun <T> execute(block: suspend () -> T): T = withContext(ioDispatcher) {
         try {
-            val source = Uri.parse(uri)
-            val mimeType = context.contentResolver.getType(source)
-            val directory = File(context.filesDir, "avatars").apply { mkdirs() }
-            val file = File(
-                directory,
-                "avatar_gallery_${System.currentTimeMillis()}.${extensionForMime(mimeType)}",
-            )
-            val input = context.contentResolver.openInputStream(source)
-                ?: return@withContext Result.failure(
-                    AppException.Unknown(IOException("Cannot open selected image")),
-                )
-            input.use { sourceStream ->
-                file.outputStream().use { output -> sourceStream.copyTo(output) }
-            }
-            val contentUri = FileProvider.getUriForFile(context, authority, file)
-            Result.success(contentUri.toString())
+            block()
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (throwable: Throwable) {
-            Result.failure(
-                if (throwable is IOException) {
-                    AppException.Unknown(throwable)
-                } else {
-                    AppException.Unknown(throwable)
-                },
-            )
+            throw when (throwable) {
+                is AppException -> throwable
+                else -> AppException.Unknown(throwable)
+            }
         }
     }
 

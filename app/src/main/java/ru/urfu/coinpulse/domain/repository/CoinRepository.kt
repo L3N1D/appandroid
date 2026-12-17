@@ -11,6 +11,8 @@ import ru.urfu.coinpulse.domain.model.CoinSort
 /**
  * Domain contract. Presentation talks only to this interface through use cases.
  * The data layer decides whether a result comes from the network or the cache.
+ * Failures are thrown as [ru.urfu.coinpulse.domain.error.AppException] and handled
+ * by the presentation coroutine exception handler.
  */
 interface CoinRepository {
 
@@ -23,17 +25,17 @@ interface CoinRepository {
         page: Int,
         pageSize: Int,
         forceRefresh: Boolean,
-    ): Result<CoinPage>
+    ): CoinPage
 
     suspend fun getCoinDetails(
         id: String,
         forceRefresh: Boolean,
-    ): Result<CoinDetails>
+    ): CoinDetails
 
     suspend fun getChart(
         id: String,
         range: ChartRange,
-    ): Result<List<Double>>
+    ): List<Double>
 
     suspend fun toggleFavorite(coin: Coin)
 }

@@ -24,7 +24,7 @@ class SaveProfileUseCase(
 class DownloadResumeUseCase(
     private val repository: ProfileRepository,
 ) {
-    suspend operator fun invoke(url: String): Result<DownloadedDocument> =
+    suspend operator fun invoke(url: String): DownloadedDocument =
         repository.downloadResume(url)
 }
 
@@ -37,7 +37,7 @@ class CreateCameraTargetUseCase(
 class ImportGalleryAvatarUseCase(
     private val repository: AvatarRepository,
 ) {
-    suspend operator fun invoke(uri: String): Result<String> = repository.importFromGallery(uri)
+    suspend operator fun invoke(uri: String): String = repository.importFromGallery(uri)
 }
 
 class DeleteAvatarFileUseCase(
@@ -54,5 +54,5 @@ class ValidateProfileUseCase {
 class ScheduleClassReminderUseCase(
     private val scheduler: ReminderScheduler,
 ) {
-    operator fun invoke(profile: UserProfile): Result<Long> = scheduler.schedule(profile)
+    operator fun invoke(profile: UserProfile): Long = scheduler.schedule(profile)
 }

@@ -17,12 +17,12 @@ class AlarmReminderScheduler(
     private val alarmManager: AlarmManager =
         context.getSystemService(AlarmManager::class.java)
 
-    override fun schedule(profile: UserProfile): Result<Long> {
+    override fun schedule(profile: UserProfile): Long {
         val parts = profile.classTime.split(":")
         val hour = parts.getOrNull(0)?.toIntOrNull()
         val minute = parts.getOrNull(1)?.toIntOrNull()
         if (hour == null || minute == null || hour !in 0..23 || minute !in 0..59) {
-            return Result.failure(AppException.InvalidTime())
+            throw AppException.InvalidTime()
         }
 
         val trigger = Calendar.getInstance().apply {
@@ -72,7 +72,7 @@ class AlarmReminderScheduler(
                 pendingIntent,
             )
         }
-        return Result.success(trigger.timeInMillis)
+        return trigger.timeInMillis
     }
 
     override fun cancel() {

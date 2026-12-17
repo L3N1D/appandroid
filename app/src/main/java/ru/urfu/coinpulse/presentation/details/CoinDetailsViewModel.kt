@@ -7,7 +7,6 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,6 +20,7 @@ import ru.urfu.coinpulse.domain.usecase.GetChartUseCase
 import ru.urfu.coinpulse.domain.usecase.GetCoinDetailsUseCase
 import ru.urfu.coinpulse.domain.usecase.ObserveFavoritesUseCase
 import ru.urfu.coinpulse.domain.usecase.ToggleFavoriteUseCase
+import ru.urfu.coinpulse.presentation.common.launchRequest
 import ru.urfu.coinpulse.presentation.model.CoinDetailsUiModel
 import ru.urfu.coinpulse.presentation.model.toDetailsUiModel
 
@@ -64,37 +64,30 @@ class CoinDetailsViewModel(
     }
 
     fun loadDetails(forceRefresh: Boolean = false) {
-        viewModelScope.launch {
+        launchRequest(
+            onError = { error ->
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        error = error.message ?: "Could not load the coin",
+                    )
+                }
+            },
+        ) {
             _uiState.update { it.copy(isLoading = true, error = null) }
-            try {
-                val result = getCoinDetails(id = coinId, forceRefresh = forceRefresh)
-                result.fold(
-                    onSuccess = { details ->
-                        loadedDetails = details
-                        val range = _uiState.value.chartRange
-                        val offlinePoints = sparklineFor(details, range)
-                        loadedChartPoints = offlinePoints.orEmpty()
-                        _uiState.update { current ->
-                            current.copy(
-                                details = details.toDetailsUiModel(range, loadedChartPoints),
-                                isChartLoading = offlinePoints == null,
-                                isLoading = false,
-                            )
-                        }
-                        if (offlinePoints == null) loadChart(range)
-                    },
-                    onFailure = { throwable ->
-                        _uiState.update {
-                            it.copy(
-                                isLoading = false,
-                                error = throwable.message ?: "Could not load the coin",
-                            )
-                        }
-                    },
+            val details = getCoinDetails(id = coinId, forceRefresh = forceRefresh)
+            loadedDetails = details
+            val range = _uiState.value.chartRange
+            val offlinePoints = sparklineFor(details, range)
+            loadedChartPoints = offlinePoints.orEmpty()
+            _uiState.update { current ->
+                current.copy(
+                    details = details.toDetailsUiModel(range, loadedChartPoints),
+                    isChartLoading = offlinePoints == null,
+                    isLoading = false,
                 )
-            } catch (cancellation: CancellationException) {
-                throw cancellation
             }
+            if (offlinePoints == null) loadChart(range)
         }
     }
 
@@ -130,43 +123,36 @@ class CoinDetailsViewModel(
 
     private fun loadChart(range: ChartRange) {
         chartJob?.cancel()
-        chartJob = viewModelScope.launch {
+        chartJob = launchRequest(
+            onError = { error ->
+                _uiState.update { current ->
+                    if (current.chartRange == range) {
+                        current.copy(
+                            isChartLoading = false,
+                            chartError = error.message ?: "Could not load the chart",
+                        )
+                    } else {
+                        current
+                    }
+                }
+            },
+        ) {
             _uiState.update { it.copy(isChartLoading = true, chartError = null) }
-            try {
-                val result = getChart(coinId, range)
-                result.fold(
-                    onSuccess = { points ->
-                        if (_uiState.value.chartRange == range) {
-                            loadedChartPoints = points
-                            val details = loadedDetails
-                            _uiState.update { current ->
-                                if (current.chartRange == range) {
-                                    current.copy(
-                                        details = details?.toDetailsUiModel(range, points),
-                                        isChartLoading = false,
-                                        chartError = null,
-                                    )
-                                } else {
-                                    current
-                                }
-                            }
-                        }
-                    },
-                    onFailure = { throwable ->
-                        _uiState.update { current ->
-                            if (current.chartRange == range) {
-                                current.copy(
-                                    isChartLoading = false,
-                                    chartError = throwable.message ?: "Could not load the chart",
-                                )
-                            } else {
-                                current
-                            }
-                        }
-                    },
-                )
-            } catch (cancellation: CancellationException) {
-                throw cancellation
+            val points = getChart(coinId, range)
+            if (_uiState.value.chartRange == range) {
+                loadedChartPoints = points
+                val details = loadedDetails
+                _uiState.update { current ->
+                    if (current.chartRange == range) {
+                        current.copy(
+                            details = details?.toDetailsUiModel(range, points),
+                            isChartLoading = false,
+                            chartError = null,
+                        )
+                    } else {
+                        current
+                    }
+                }
             }
         }
     }
@@ -182,7 +168,15 @@ class CoinDetailsViewModel(
 
     fun onFavoriteClick() {
         val coin = loadedDetails?.coin ?: return
-        viewModelScope.launch { toggleFavorite(coin) }
+        launchRequest(
+            onError = { error ->
+                _uiState.update {
+                    it.copy(error = error.message ?: "Could not update favorite")
+                }
+            },
+        ) {
+            toggleFavorite(coin)
+        }
     }
 
     companion object {

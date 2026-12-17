@@ -59,54 +59,58 @@ class ProfileRepositoryImpl(
         }
     }
 
-    override suspend fun downloadResume(url: String): Result<DownloadedDocument> =
-        withContext(ioDispatcher) {
-            val httpUrl = url.trim().toHttpUrlOrNull()
-            if (httpUrl == null || (httpUrl.scheme != "http" && httpUrl.scheme != "https")) {
-                return@withContext Result.failure(AppException.InvalidUrl())
+    override suspend fun downloadResume(url: String): DownloadedDocument = execute {
+        val httpUrl = url.trim().toHttpUrlOrNull()
+        if (httpUrl == null || (httpUrl.scheme != "http" && httpUrl.scheme != "https")) {
+            throw AppException.InvalidUrl()
+        }
+
+        val request = Request.Builder()
+            .url(httpUrl)
+            .header("User-Agent", "CoinPulse/1.0 (Android practice)")
+            .build()
+        httpClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw response.toAppException()
             }
+            val body = response.body ?: throw AppException.EmptyResponse()
+            val mimeType = body.contentType()
+                ?.let { "${it.type}/${it.subtype}" }
+                ?.takeIf { it.isNotBlank() }
+                ?: guessMimeType(httpUrl.encodedPath)
+            val displayName = buildDisplayName(httpUrl.encodedPath, mimeType)
+            val directory = File(context.cacheDir, "resume").apply { mkdirs() }
+            val file = File(directory, displayName)
 
-            try {
-                val request = Request.Builder()
-                    .url(httpUrl)
-                    .header("User-Agent", "CoinPulse/1.0 (Android practice)")
-                    .build()
-                httpClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        return@withContext Result.failure(response.toAppException())
-                    }
-                    val body = response.body
-                        ?: return@withContext Result.failure(AppException.EmptyResponse())
-                    val mimeType = body.contentType()
-                        ?.let { "${it.type}/${it.subtype}" }
-                        ?.takeIf { it.isNotBlank() }
-                        ?: guessMimeType(httpUrl.encodedPath)
-                    val displayName = buildDisplayName(httpUrl.encodedPath, mimeType)
-                    val directory = File(context.cacheDir, "resume").apply { mkdirs() }
-                    val file = File(directory, displayName)
+            body.byteStream().use { input ->
+                file.outputStream().use { output -> input.copyTo(output) }
+            }
+            DownloadedDocument(
+                filePath = file.absolutePath,
+                mimeType = mimeType,
+                displayName = displayName,
+            )
+        }
+    }
 
-                    body.byteStream().use { input ->
-                        file.outputStream().use { output -> input.copyTo(output) }
-                    }
-                    Result.success(
-                        DownloadedDocument(
-                            filePath = file.absolutePath,
-                            mimeType = mimeType,
-                            displayName = displayName,
-                        ),
-                    )
-                }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (throwable: Throwable) {
-                val error = if (throwable is IOException) {
-                    AppException.NoConnection(throwable)
-                } else {
-                    AppException.Unknown(throwable)
-                }
-                Result.failure(error)
+    /**
+     * Single place for dispatcher switching and error translation. Repositories
+     * throw [AppException]; ViewModels handle failures via their coroutine
+     * exception handler instead of wrapping every call in `Result`.
+     */
+    private suspend fun <T> execute(block: suspend () -> T): T = withContext(ioDispatcher) {
+        try {
+            block()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (throwable: Throwable) {
+            throw when (throwable) {
+                is AppException -> throwable
+                is IOException -> AppException.NoConnection(throwable)
+                else -> AppException.Unknown(throwable)
             }
         }
+    }
 
     private fun okhttp3.Response.toAppException(): AppException = when (code) {
         429 -> AppException.RateLimited()

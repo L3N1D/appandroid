@@ -18,6 +18,7 @@ import ru.urfu.coinpulse.feature.profile.domain.model.DownloadedDocument
 import ru.urfu.coinpulse.feature.profile.domain.model.UserProfile
 import ru.urfu.coinpulse.feature.profile.domain.usecase.DownloadResumeUseCase
 import ru.urfu.coinpulse.feature.profile.domain.usecase.ObserveProfileUseCase
+import ru.urfu.coinpulse.feature.profile.presentation.common.launchProfileRequest
 
 data class ProfileUiState(
     val profile: UserProfile = UserProfile(),
@@ -58,22 +59,20 @@ class ProfileViewModel(
             return
         }
 
-        viewModelScope.launch {
+        launchProfileRequest(
+            onError = { error ->
+                _uiState.update {
+                    it.copy(
+                        isDownloadingResume = false,
+                        error = error.message ?: "Could not download the resume",
+                    )
+                }
+            },
+        ) {
             _uiState.update { it.copy(isDownloadingResume = true, error = null) }
-            downloadResume(url).fold(
-                onSuccess = { document ->
-                    _uiState.update { it.copy(isDownloadingResume = false) }
-                    _events.emit(ProfileEvent.OpenDocument(document))
-                },
-                onFailure = { throwable ->
-                    _uiState.update {
-                        it.copy(
-                            isDownloadingResume = false,
-                            error = throwable.message ?: "Could not download the resume",
-                        )
-                    }
-                },
-            )
+            val document = downloadResume(url)
+            _uiState.update { it.copy(isDownloadingResume = false) }
+            _events.emit(ProfileEvent.OpenDocument(document))
         }
     }
 

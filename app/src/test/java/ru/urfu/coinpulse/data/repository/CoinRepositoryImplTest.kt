@@ -50,8 +50,8 @@ class CoinRepositoryImplTest {
         }
         val repository = repository(api)
 
-        val firstPage = repository.getCoins("", CoinSort.MARKET_CAP, CoinFilters(), 0, 10, false).getOrThrow()
-        val secondPage = repository.getCoins("", CoinSort.MARKET_CAP, CoinFilters(), 1, 10, false).getOrThrow()
+        val firstPage = repository.getCoins("", CoinSort.MARKET_CAP, CoinFilters(), 0, 10, false)
+        val secondPage = repository.getCoins("", CoinSort.MARKET_CAP, CoinFilters(), 1, 10, false)
 
         assertEquals(10, firstPage.items.size)
         assertTrue(firstPage.hasMore)
@@ -76,8 +76,8 @@ class CoinRepositoryImplTest {
         }
         val repository = repository(api)
 
-        val search = repository.getCoins("bitcoin", CoinSort.MARKET_CAP, CoinFilters(), 0, 10, false).getOrThrow()
-        val priceSorted = repository.getCoins("", CoinSort.PRICE, CoinFilters(), 0, 10, false).getOrThrow()
+        val search = repository.getCoins("bitcoin", CoinSort.MARKET_CAP, CoinFilters(), 0, 10, false)
+        val priceSorted = repository.getCoins("", CoinSort.PRICE, CoinFilters(), 0, 10, false)
 
         assertEquals(2, search.total)
         assertEquals("ethereum", priceSorted.items.first().id)
@@ -106,7 +106,7 @@ class CoinRepositoryImplTest {
             page = 0,
             pageSize = 10,
             forceRefresh = false,
-        ).getOrThrow()
+        )
 
         assertEquals(1, result.total)
         assertEquals("big-gainer", result.items.first().id)
@@ -149,9 +149,14 @@ class CoinRepositoryImplTest {
         }
         val repository = repository(api)
 
-        val result = repository.getCoins("", CoinSort.MARKET_CAP, CoinFilters(), 0, 10, false)
+        val error = try {
+            repository.getCoins("", CoinSort.MARKET_CAP, CoinFilters(), 0, 10, false)
+            null
+        } catch (throwable: Throwable) {
+            throwable
+        }
 
-        assertTrue(result.exceptionOrNull() is AppException.NoConnection)
+        assertTrue(error is AppException.NoConnection)
     }
 
     @Test
@@ -163,9 +168,14 @@ class CoinRepositoryImplTest {
         }
         val repository = repository(api)
 
-        val result = repository.getCoins("", CoinSort.MARKET_CAP, CoinFilters(), 0, 10, false)
+        val error = try {
+            repository.getCoins("", CoinSort.MARKET_CAP, CoinFilters(), 0, 10, false)
+            null
+        } catch (throwable: Throwable) {
+            throwable
+        }
 
-        assertTrue(result.exceptionOrNull() is AppException.RateLimited)
+        assertTrue(error is AppException.RateLimited)
     }
 
     @Test
@@ -176,8 +186,8 @@ class CoinRepositoryImplTest {
         }
         val repository = repository(api)
 
-        val first = repository.getCoinDetails("bitcoin", false).getOrThrow()
-        val second = repository.getCoinDetails("bitcoin", false).getOrThrow()
+        val first = repository.getCoinDetails("bitcoin", false)
+        val second = repository.getCoinDetails("bitcoin", false)
 
         assertEquals("Bitcoin", first.coin.name)
         assertEquals("Bitcoin is digital gold & more.", first.description)
@@ -193,11 +203,11 @@ class CoinRepositoryImplTest {
             chartResponse = MarketChartDto(listOf(listOf(1.0, 10.0), listOf(2.0, 20.0)))
         }
         val repository = repository(api)
-        repository.getCoinDetails("bitcoin", false).getOrThrow()
+        repository.getCoinDetails("bitcoin", false)
 
-        val week = repository.getChart("bitcoin", ChartRange.WEEK).getOrThrow()
-        val day = repository.getChart("bitcoin", ChartRange.DAY).getOrThrow()
-        val month = repository.getChart("bitcoin", ChartRange.MONTH).getOrThrow()
+        val week = repository.getChart("bitcoin", ChartRange.WEEK)
+        val day = repository.getChart("bitcoin", ChartRange.DAY)
+        val month = repository.getChart("bitcoin", ChartRange.MONTH)
 
         assertEquals(168, week.size)
         assertEquals(24, day.size)
@@ -213,7 +223,6 @@ class CoinRepositoryImplTest {
         val dao = FakeFavoriteDao()
         val repository = repository(api, dao)
         val coin = repository.getCoins("", CoinSort.MARKET_CAP, CoinFilters(), 0, 10, false)
-            .getOrThrow()
             .items
             .first()
 
@@ -237,7 +246,6 @@ class CoinRepositoryImplTest {
         }
         val repository = repository(api)
         val coin = repository.getCoins("", CoinSort.MARKET_CAP, CoinFilters(), 0, 10, false)
-            .getOrThrow()
             .items
             .first()
         repository.toggleFavorite(coin)

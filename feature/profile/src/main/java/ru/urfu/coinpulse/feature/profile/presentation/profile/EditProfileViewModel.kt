@@ -25,6 +25,7 @@ import ru.urfu.coinpulse.feature.profile.domain.usecase.SaveProfileUseCase
 import ru.urfu.coinpulse.feature.profile.domain.usecase.ScheduleClassReminderUseCase
 import ru.urfu.coinpulse.feature.profile.domain.usecase.ValidateProfileUseCase
 import ru.urfu.coinpulse.feature.profile.domain.validation.ProfileValidator
+import ru.urfu.coinpulse.feature.profile.presentation.common.launchProfileRequest
 
 data class EditProfileUiState(
     val fullName: String = "",
@@ -114,23 +115,21 @@ class EditProfileViewModel(
 
     fun onGallerySelected(uri: String) {
         if (_uiState.value.isImportingAvatar) return
-        viewModelScope.launch {
+        launchProfileRequest(
+            onError = { error ->
+                _uiState.update {
+                    it.copy(
+                        isImportingAvatar = false,
+                        error = error.message ?: "Could not import the selected photo",
+                    )
+                }
+            },
+        ) {
             _uiState.update { it.copy(isImportingAvatar = true, error = null) }
-            importGalleryAvatar(uri).fold(
-                onSuccess = { localUri ->
-                    _uiState.update {
-                        it.copy(avatarUri = localUri, isImportingAvatar = false)
-                    }
-                },
-                onFailure = { throwable ->
-                    _uiState.update {
-                        it.copy(
-                            isImportingAvatar = false,
-                            error = throwable.message ?: "Could not import the selected photo",
-                        )
-                    }
-                },
-            )
+            val localUri = importGalleryAvatar(uri)
+            _uiState.update {
+                it.copy(avatarUri = localUri, isImportingAvatar = false)
+            }
         }
     }
 
@@ -185,28 +184,28 @@ class EditProfileViewModel(
             return
         }
 
-        viewModelScope.launch {
-            _uiState.update { it.copy(isSaving = true, error = null) }
-            try {
-                val profile = UserProfile(
-                    fullName = state.fullName.trim(),
-                    position = state.position.trim(),
-                    resumeUrl = state.resumeUrl.trim(),
-                    avatarUri = state.avatarUri,
-                    classTime = state.classTime,
-                )
-                saveProfile(profile)
-                scheduleClassReminder(profile)
-                _uiState.update { it.copy(isSaving = false) }
-                _events.emit(EditProfileEvent.Saved)
-            } catch (throwable: Throwable) {
+        launchProfileRequest(
+            onError = { error ->
                 _uiState.update {
                     it.copy(
                         isSaving = false,
-                        error = throwable.message ?: "Could not save the profile",
+                        error = error.message ?: "Could not save the profile",
                     )
                 }
-            }
+            },
+        ) {
+            _uiState.update { it.copy(isSaving = true, error = null) }
+            val profile = UserProfile(
+                fullName = state.fullName.trim(),
+                position = state.position.trim(),
+                resumeUrl = state.resumeUrl.trim(),
+                avatarUri = state.avatarUri,
+                classTime = state.classTime,
+            )
+            saveProfile(profile)
+            scheduleClassReminder(profile)
+            _uiState.update { it.copy(isSaving = false) }
+            _events.emit(EditProfileEvent.Saved)
         }
     }
 

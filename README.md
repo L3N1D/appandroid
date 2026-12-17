@@ -75,6 +75,16 @@ Manifest модуля содержит `POST_NOTIFICATIONS`, `FileProvider` и
 | --- | --- |
 | ![Profile](docs/screenshots/p8_profile.png) | ![Edit profile](docs/screenshots/p8_edit.png) |
 
+## Обработка ошибок
+
+- `NetworkModule` не делает `Thread.sleep`-ретраи внутри OkHttp-интерсептора: HTTP 429
+  сразу превращается в `AppException.RateLimited`, а пользователь видит ошибку и может
+  повторить запрос кнопкой Retry / pull-to-refresh.
+- Репозитории возвращают доменные данные напрямую и бросают `AppException` (перевод
+  ошибок — в одном `execute`-хелпере репозитория), без `Result`-обёртки в каждом методе.
+- ViewModel используют переиспользуемый `CoroutineExceptionHandler`
+  (`launchRequest` / `launchProfileRequest`) для обновления состояния ошибки.
+
 ## UI-модели и форматирование
 
 Подготовка данных для отображения вынесена из Composable-функций во ViewModel:
@@ -94,8 +104,8 @@ Manifest модуля содержит `POST_NOTIFICATIONS`, `FileProvider` и
 ```
 
 - `BUILD SUCCESSFUL`.
-- **30 unit-тестов**, все проходят:
-  - `:app` — 23 теста (CoinMappers, CoinRepositoryImpl, CoinFilters, FilterBadgeCache, CoinUiMapper);
+- **33 unit-теста**, все проходят:
+  - `:app` — 26 тестов (CoinMappers, CoinRepositoryImpl, CoinFilters, FilterBadgeCache, CoinUiMapper, ErrorHandling);
   - `:feature:profile` — 7 тестов (ProfileValidator, UserProfile).
 - Проверено на эмуляторе **Android 17 (API 37)**:
   - приложение запускается и открывает Profile-экран из модуля;

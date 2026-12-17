@@ -7,5 +7,5 @@ import ru.urfu.coinpulse.feature.profile.domain.model.UserProfile
 interface ProfileRepository {
     val profile: Flow<UserProfile>
     suspend fun save(profile: UserProfile)
-    suspend fun downloadResume(url: String): Result<DownloadedDocument>
+    suspend fun downloadResume(url: String): DownloadedDocument
 }
